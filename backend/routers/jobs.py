@@ -3,28 +3,13 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from database import get_db
 from models import JobPost, JobSeekerProfile, JobApplication, User, RecruiterProfile
+from routers.auth import get_current_user
 from pydantic import BaseModel
 from typing import Optional, List
-from jose import jwt, JWTError
-from fastapi.security import OAuth2PasswordBearer
-from dotenv import load_dotenv
 import os, time
-from datetime import datetime
-
-load_dotenv()
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/jobs", tags=["Jobs"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
-SECRET_KEY = os.getenv("SECRET_KEY", "skillsync-super-secret-key-2026")
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
-
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return int(payload.get("sub"))
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
 
 
 class JobPostCreate(BaseModel):
@@ -142,11 +127,11 @@ def list_jobs(
                             else "Recruiter Company")
 
             # Calculate actual days since posting
-            from datetime import datetime as dt
             posted_days = 1
             if job.created_at:
                 try:
-                    delta = dt.utcnow() - job.created_at.replace(tzinfo=None)
+                    now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+                    delta = now_utc - job.created_at.replace(tzinfo=None)
                     posted_days = max(0, delta.days)
                 except Exception:
                     posted_days = 1
@@ -321,7 +306,7 @@ def download_resume(
     if job.recruiter_id != user_id and app.user_id != user_id:
         raise HTTPException(status_code=403, detail="Not authorized to download this file")
         
-    if not os.path.exists(app.resume_path):
+    if not app.resume_path or not os.path.exists(app.resume_path):
         raise HTTPException(status_code=404, detail="Resume file not found on server")
         
     return FileResponse(app.resume_path, filename=app.resume_filename)
@@ -434,7 +419,7 @@ def add_application_query(
         "sender": role,
         "name": sender.name,
         "message": query_in.message,
-        "created_at": datetime.utcnow().isoformat()
+        "created_at": datetime.now(timezone.utc).isoformat()
     }
     
     current_queries = list(app.queries or [])
