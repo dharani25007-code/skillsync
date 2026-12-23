@@ -7,32 +7,11 @@ export default function Landing() {
     const saved = localStorage.getItem('theme')
     return saved ? saved === 'dark' : true
   })
-  const [countUp, setCountUp] = useState({ candidates: 0, companies: 0, accuracy: 0 })
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
-
-  // Animated counter effect
-  useEffect(() => {
-    const duration = 1800
-    const steps = 40
-    const interval = duration / steps
-    let step = 0
-    const timer = setInterval(() => {
-      step++
-      const progress = step / steps
-      const eased = 1 - Math.pow(1 - progress, 3) // ease-out cubic
-      setCountUp({
-        candidates: Math.round(100000 * eased),
-        companies: Math.round(500 * eased),
-        accuracy: Math.round(95 * eased),
-      })
-      if (step >= steps) clearInterval(timer)
-    }, interval)
-    return () => clearInterval(timer)
-  }, [])
 
   return (
     <div className="min-h-screen bg-mesh transition-all duration-300">
