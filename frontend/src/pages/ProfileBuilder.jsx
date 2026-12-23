@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 export default function ProfileBuilder() {
   const navigate = useNavigate()
@@ -53,24 +52,29 @@ export default function ProfileBuilder() {
   const [langInput, setLangInput] = useState({ language: '', proficiency: 'professional' })
  
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) navigate('/login')
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
-    loadProfile()
   }, [dark])
 
-  const loadProfile = async () => {
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/profile/jobseeker`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      if (res.data && Object.keys(res.data).length > 0) {
-        setProfile(prev => ({ ...prev, ...res.data }))
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) { navigate('/login'); return }
+    let cancelled = false
+    const fetchProfile = async () => {
+      try {
+        const res = await axios.get(`${API}/profile/jobseeker`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (!cancelled && res.data && Object.keys(res.data).length > 0) {
+          setProfile(prev => ({ ...prev, ...res.data }))
+        }
+      } catch {
+        // keep default profile state if none exists yet
       }
-    } catch (err) { }
-  }
+    }
+    fetchProfile()
+    return () => { cancelled = true }
+  }, [navigate])
 
   const up = (field, value) => setProfile(p => ({ ...p, [field]: value }))
 
@@ -151,12 +155,12 @@ export default function ProfileBuilder() {
     setLoading(true)
     try {
       const token = localStorage.getItem('token')
-      const res = await axios.post(`${API}/profile/jobseeker`, profile, {
+      await axios.post(`${API}/profile/jobseeker`, profile, {
         headers: { Authorization: `Bearer ${token}` }
       })
       setSaved(true)
       setTimeout(() => navigate('/jobseeker/dashboard'), 1500)
-    } catch (err) {
+    } catch {
       alert('Failed to save. Please try again.')
     }
     setLoading(false)
