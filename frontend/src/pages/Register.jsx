@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
+import { API, API_REQUEST_TIMEOUT_MS } from '../api'
 
 export default function Register() {
   const navigate = useNavigate()
@@ -21,9 +22,11 @@ export default function Register() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setLoading(true)
-    const API = import.meta.env.VITE_API_URL || '${API}'
+    setError('')
     try {
-      const res = await axios.post(`${API}/auth/register`, form)
+      const res = await axios.post(`${API}/auth/register`, form, {
+        timeout: API_REQUEST_TIMEOUT_MS,
+      })
       localStorage.setItem('token', res.data.access_token)
       localStorage.setItem('role', res.data.role)
       localStorage.setItem('name', res.data.name)
@@ -31,9 +34,16 @@ export default function Register() {
       if (res.data.role === 'jobseeker') navigate('/jobseeker/dashboard')
       else navigate('/recruiter/dashboard')
     } catch (err) {
-      setError(err.response?.data?.detail || 'Registration failed')
+      if (axios.isAxiosError(err) && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')) {
+        setError('The server took too long to respond. Your account may have been created; try logging in before registering again.')
+      } else if (axios.isAxiosError(err) && (!err.response || err.response.status >= 500)) {
+        setError('The server is temporarily unavailable. Please try again shortly.')
+      } else {
+        setError(err.response?.data?.detail || 'Registration failed')
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
