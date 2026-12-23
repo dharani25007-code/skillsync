@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 export default function JobSeekerDashboard() {
   const navigate = useNavigate()
@@ -22,56 +21,58 @@ export default function JobSeekerDashboard() {
   const [newQueryMsg, setNewQueryMsg] = useState('')
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) { navigate('/login'); return }
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
-    loadProfile()
-    loadApplications()
-    loadExamHistory()
   }, [dark])
 
-  const loadProfile = async () => {
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/profile/jobseeker`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      if (res.data && Object.keys(res.data).length > 0) {
-        setProfile(res.data)
-        setCompleteness(res.data.profile_completeness_score || 20)
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) { navigate('/login'); return }
+    let cancelled = false
+
+    const loadAll = async () => {
+      try {
+        const res = await axios.get(`${API}/profile/jobseeker`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (!cancelled && res.data && Object.keys(res.data).length > 0) {
+          setProfile(res.data)
+          setCompleteness(res.data.profile_completeness_score || 20)
+        }
+      } catch (err) {
+        if (!cancelled && err.response?.status === 401) {
+          localStorage.clear()
+          navigate('/login')
+          return
+        }
       }
-    } catch (err) {
-      if (err.response?.status === 401) {
-        localStorage.clear()
-        navigate('/login')
+
+      try {
+        const res = await axios.get(`${API}/jobs/my-applications`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (!cancelled) setApplications(res.data || [])
+      } catch {
+        // keep empty list on transient failure
+      } finally {
+        if (!cancelled) setLoadingApps(false)
+      }
+
+      try {
+        const res = await axios.get(`${API}/exam/history`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (!cancelled) setExams(res.data || [])
+      } catch {
+        // keep empty history on transient failure
+      } finally {
+        if (!cancelled) setLoadingExams(false)
       }
     }
-  }
 
-  const loadApplications = async () => {
-    setLoadingApps(true)
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/jobs/my-applications`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      setApplications(res.data || [])
-    } catch (err) {}
-    setLoadingApps(false)
-  }
-
-  const loadExamHistory = async () => {
-    setLoadingExams(true)
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/exam/history`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      setExams(res.data || [])
-    } catch (err) {}
-    setLoadingExams(false)
-  }
+    loadAll()
+    return () => { cancelled = true }
+  }, [navigate])
 
   const examScores = profile?.skill_assessment_scores || {}
   const verifiedSkills = Object.keys(examScores).filter(k => examScores[k] >= 60).length
@@ -406,7 +407,7 @@ export default function JobSeekerDashboard() {
                       setApplications(prevApps => prevApps.map(a => 
                         a.application_id === selectedApp.application_id ? { ...a, queries: updatedQueries } : a
                       ))
-                    } catch (err) { alert('Failed to send query') }
+                    } catch { alert('Failed to send query') }
                   }
                 }}
                 placeholder="Ask about updates, role details, etc..."
@@ -426,7 +427,7 @@ export default function JobSeekerDashboard() {
                       a.application_id === selectedApp.application_id ? { ...a, queries: updatedQueries } : a
                     ))
                     setNewQueryMsg('')
-                  } catch (err) { alert('Failed to send query') }
+                  } catch { alert('Failed to send query') }
                 }}
                 className="btn-primary px-6 py-3 text-sm cursor-pointer shadow-md shadow-indigo-500/10">
                 Send
