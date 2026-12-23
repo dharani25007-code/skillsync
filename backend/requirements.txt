@@ -9,8 +9,3 @@ python-dotenv==1.2.2
 pydantic==2.13.4
 httpx==0.28.1
 python-multipart==0.0.20
-sentence-transformers==3.4.1
-scikit-learn==1.6.1
-pandas==2.2.3
-numpy==2.2.4
-tqdm==4.67.1
