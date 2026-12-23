@@ -2,30 +2,19 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from database import get_db
 from models import RankingResult, JobSeekerProfile, User
+from routers.auth import get_current_user
 from pydantic import BaseModel
 from typing import Optional
-from jose import jwt, JWTError
-from fastapi.security import OAuth2PasswordBearer
 from dotenv import load_dotenv
 import os, json, re, httpx, csv
 from datetime import date, datetime
 from io import StringIO
 
-load_dotenv()
+_BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(_BASE_DIR, ".env"))
 
 router = APIRouter(prefix="/ranking", tags=["Ranking"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
-SECRET_KEY = os.getenv("SECRET_KEY", "skillsync-super-secret-key-2026")
-ALGORITHM = os.getenv("ALGORITHM", "HS256")
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "")
-
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return int(payload.get("sub"))
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token. Please login again.")
 
 
 # ── JD Skill Extraction ────────────────────────────────────────
@@ -721,6 +710,11 @@ async def rank_candidates(
         for path in possible_paths:
             normalized = os.path.normpath(path)
             if os.path.exists(normalized):
+                # Skip unresolved Git LFS pointer files (e.g., on Render clones without LFS smudge)
+                if os.path.getsize(normalized) < 1024:
+                    with open(normalized, "r", encoding="utf-8", errors="ignore") as f_chk:
+                        if f_chk.readline().startswith("version https://git-lfs.github.com"):
+                            continue
                 hackathon_file = normalized
                 break
 
