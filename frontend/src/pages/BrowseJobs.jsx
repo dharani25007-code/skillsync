@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 export default function BrowseJobs() {
   const navigate = useNavigate()
@@ -92,32 +91,38 @@ export default function BrowseJobs() {
   }
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) { navigate('/login'); return }
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
-    loadJobs()
   }, [dark])
 
-  const loadJobs = async () => {
-    setLoading(true)
-    setError('')
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/jobs/list`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      setJobs(res.data || [])
-    } catch (err) {
-      if (err.response?.status === 401) {
-        localStorage.clear()
-        navigate('/login')
-      } else {
-        setError('Failed to load jobs. Please try again.')
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) { navigate('/login'); return }
+    let cancelled = false
+    const fetchJobs = async () => {
+      try {
+        const res = await axios.get(`${API}/jobs/list`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        if (!cancelled) {
+          setJobs(res.data || [])
+          setError('')
+        }
+      } catch (err) {
+        if (cancelled) return
+        if (err.response?.status === 401) {
+          localStorage.clear()
+          navigate('/login')
+        } else {
+          setError('Failed to load jobs. Please try again.')
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     }
-    setLoading(false)
-  }
+    fetchJobs()
+    return () => { cancelled = true }
+  }, [navigate])
 
   const filteredJobs = jobs.filter(job => {
     const matchSearch = !search ||
