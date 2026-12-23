@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
-
-const API = import.meta.env.VITE_API_URL || '${API}'
+import { API, API_REQUEST_TIMEOUT_MS } from '../api'
 
 export default function Login() {
   const navigate = useNavigate()
@@ -24,17 +23,26 @@ export default function Login() {
     setLoading(true)
     setError('')
     try {
-      const res = await axios.post(`${API}/auth/login`, form)
+      const res = await axios.post(`${API}/auth/login`, form, {
+        timeout: API_REQUEST_TIMEOUT_MS,
+      })
       localStorage.setItem('token', res.data.access_token)
       localStorage.setItem('role', res.data.role)
       localStorage.setItem('name', res.data.name)
       localStorage.setItem('user_id', res.data.user_id)
       if (res.data.role === 'jobseeker') navigate('/jobseeker/dashboard')
       else navigate('/recruiter/dashboard')
-    } catch {
-      setError('Invalid email or password')
+    } catch (err) {
+      if (axios.isAxiosError(err) && (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT')) {
+        setError('The server took too long to respond. Please try again shortly.')
+      } else if (axios.isAxiosError(err) && (!err.response || err.response.status >= 500)) {
+        setError('The server is temporarily unavailable. Please try again shortly.')
+      } else {
+        setError('Invalid email or password')
+      }
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
