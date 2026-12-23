@@ -1,31 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from database import get_db
 from models import JobSeekerProfile, RecruiterProfile
+from routers.auth import get_current_user
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
-from jose import jwt, JWTError
-from fastapi.security import OAuth2PasswordBearer
-from dotenv import load_dotenv
 from datetime import date, datetime
-import os
-
-load_dotenv()
 
 router = APIRouter(prefix="/profile", tags=["Profile"])
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
-SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
-
-
-def get_current_user(token: str = Depends(oauth2_scheme)):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        user_id = int(payload.get("sub"))
-        return user_id
-    except JWTError:
-        raise HTTPException(status_code=401, detail="Invalid token")
 
 
 # ── Job Seeker Profile Schema ──────────────────────────────────
