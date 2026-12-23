@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import axios from 'axios'
 import { useNavigate, useLocation } from 'react-router-dom'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 export default function SkillExam() {
   const navigate = useNavigate()
@@ -26,6 +25,39 @@ export default function SkillExam() {
   const [tabWarnings, setTabWarnings] = useState(0)
   const [error, setError] = useState('')
   const timerRef = useRef(null)
+  const answersRef = useRef(answers)
+  const selectedSkillRef = useRef(selectedSkill)
+  const startTimeRef = useRef(startTime)
+  const tabWarningsRef = useRef(0)
+
+  useEffect(() => { answersRef.current = answers }, [answers])
+  useEffect(() => { selectedSkillRef.current = selectedSkill }, [selectedSkill])
+  useEffect(() => { startTimeRef.current = startTime }, [startTime])
+
+  const handleSubmit = useCallback(async () => {
+    clearInterval(timerRef.current)
+    setLoading(true)
+    setPhase('submitting')
+
+    const timeTaken = startTimeRef.current ? Math.round((Date.now() - startTimeRef.current) / 1000) : 600
+
+    try {
+      const token = localStorage.getItem('token')
+      const res = await axios.post(`${API}/exam/submit`, {
+        skill_name: selectedSkillRef.current,
+        answers: answersRef.current,
+        time_taken_seconds: timeTaken
+      }, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      setResult(res.data)
+      setPhase('result')
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Failed to submit exam. Please try again.')
+      setPhase('exam')
+    }
+    setLoading(false)
+  }, [])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -37,21 +69,20 @@ export default function SkillExam() {
     if (phase !== 'exam') return
     const handleVisibility = () => {
       if (document.hidden) {
-        setTabWarnings(w => {
-          const newW = w + 1
-          if (newW >= 3) {
-            alert('⚠️ Exam auto-submitted due to repeated tab switching!')
-            handleSubmit()
-          } else {
-            alert(`⚠️ Warning ${newW}/3: Do not switch tabs during the exam!`)
-          }
-          return newW
-        })
+        const nextW = tabWarningsRef.current + 1
+        tabWarningsRef.current = nextW
+        setTabWarnings(nextW)
+        if (nextW >= 3) {
+          alert('⚠️ Exam auto-submitted due to repeated tab switching!')
+          handleSubmit()
+        } else {
+          alert(`⚠️ Warning ${nextW}/3: Do not switch tabs during the exam!`)
+        }
       }
     }
     document.addEventListener('visibilitychange', handleVisibility)
     return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [phase, questions, answers])
+  }, [phase, handleSubmit])
 
   // Anti-cheat: block copy, paste, cut, right-click, keyboard shortcuts during exam
   useEffect(() => {
@@ -110,12 +141,14 @@ export default function SkillExam() {
       })
     }, 1000)
     return () => clearInterval(timerRef.current)
-  }, [phase])
+  }, [phase, handleSubmit])
 
   const startExam = async () => {
     if (!selectedSkill.trim()) return
     setLoading(true)
     setError('')
+    tabWarningsRef.current = 0
+    setTabWarnings(0)
     try {
       const token = localStorage.getItem('token')
       if (!token) { navigate('/login'); return }
@@ -145,31 +178,6 @@ export default function SkillExam() {
     const updated = [...answers]
     updated[currentQ] = answerIdx
     setAnswers(updated)
-  }
-
-  const handleSubmit = async () => {
-    clearInterval(timerRef.current)
-    setLoading(true)
-    setPhase('submitting')
-
-    const timeTaken = startTime ? Math.round((Date.now() - startTime) / 1000) : 600
-
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.post(`${API}/exam/submit`, {
-        skill_name: selectedSkill,
-        answers: answers,
-        time_taken_seconds: timeTaken
-      }, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      setResult(res.data)
-      setPhase('result')
-    } catch (err) {
-      setError(err.response?.data?.detail || 'Failed to submit exam. Please try again.')
-      setPhase('exam')
-    }
-    setLoading(false)
   }
 
   const formatTime = (seconds) => {
