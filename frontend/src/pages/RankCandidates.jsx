@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { useNavigate } from 'react-router-dom'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 // Signal metadata: label, color, icon, description
 const SIGNALS = [
@@ -51,7 +50,7 @@ const WEIGHTS = {
   education: 10,
 }
 
-function ScoreBar({ value, color, animate = true }) {
+function ScoreBar({ value, color }) {
   const pct = Math.round(value * 100)
   return (
     <div className="flex items-center gap-2">
@@ -250,11 +249,14 @@ export default function RankCandidates() {
   const [expandAll, setExpandAll] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) navigate('/login')
     document.documentElement.classList.toggle('dark', dark)
     localStorage.setItem('theme', dark ? 'dark' : 'light')
   }, [dark])
+
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) navigate('/login')
+  }, [navigate])
 
   const toggleCard = (idx) => {
     setExpandedCards((prev) => ({ ...prev, [idx]: !prev[idx] }))
