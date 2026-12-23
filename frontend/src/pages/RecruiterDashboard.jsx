@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-
-const API = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+import { API } from '../api'
 
 export default function RecruiterDashboard() {
   const navigate = useNavigate()
@@ -33,15 +32,6 @@ export default function RecruiterDashboard() {
   const [showEditModal, setShowEditModal] = useState(false)
   const [editingJob, setEditingJob] = useState(null)
 
-  useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) navigate('/login')
-    document.documentElement.classList.toggle('dark', dark)
-    localStorage.setItem('theme', dark ? 'dark' : 'light')
-    loadHistory()
-    loadMyJobs()
-  }, [dark])
-
   const loadMyJobs = async () => {
     try {
       const token = localStorage.getItem('token')
@@ -49,7 +39,9 @@ export default function RecruiterDashboard() {
         headers: { Authorization: `Bearer ${token}` }
       })
       setMyJobs(res.data || [])
-    } catch (err) { }
+    } catch {
+      // keep existing jobs on transient failure
+    }
   }
 
   const handleViewApplicants = async (jobId, jobTitle) => {
@@ -62,21 +54,40 @@ export default function RecruiterDashboard() {
         headers: { Authorization: `Bearer ${token}` }
       })
       setSelectedApplicants(res.data || [])
-    } catch (err) {
+    } catch {
       alert('Failed to load applicants')
     }
     setLoadingApplicants(false)
   }
 
-  const loadHistory = async () => {
-    try {
-      const token = localStorage.getItem('token')
-      const res = await axios.get(`${API}/ranking/history`, {
-        headers: { Authorization: `Bearer ${token}` }
-      })
-      setHistory(res.data || [])
-    } catch (err) { }
-  }
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+    localStorage.setItem('theme', dark ? 'dark' : 'light')
+  }, [dark])
+
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) { navigate('/login'); return }
+    let cancelled = false
+
+    const initDashboard = async () => {
+      try {
+        const [historyRes, jobsRes] = await Promise.all([
+          axios.get(`${API}/ranking/history`, { headers: { Authorization: `Bearer ${token}` } }),
+          axios.get(`${API}/jobs/my-posts`, { headers: { Authorization: `Bearer ${token}` } }),
+        ])
+        if (!cancelled) {
+          setHistory(historyRes.data || [])
+          setMyJobs(jobsRes.data || [])
+        }
+      } catch {
+        // keep defaults on transient failure
+      }
+    }
+
+    initDashboard()
+    return () => { cancelled = true }
+  }, [navigate])
 
   const handlePostJob = async (e) => {
     e.preventDefault()
@@ -112,7 +123,7 @@ export default function RecruiterDashboard() {
         industry: ''
       })
       loadMyJobs()
-    } catch (err) {
+    } catch {
       alert('Failed to post job')
     }
   }
@@ -143,7 +154,7 @@ export default function RecruiterDashboard() {
       setShowEditModal(false)
       setEditingJob(null)
       loadMyJobs()
-    } catch (err) {
+    } catch {
       alert('Failed to update job post')
     }
   }
@@ -159,7 +170,7 @@ export default function RecruiterDashboard() {
       })
       alert('Job post deleted successfully!')
       loadMyJobs()
-    } catch (err) {
+    } catch {
       alert('Failed to delete job post')
     }
   }
@@ -173,7 +184,7 @@ export default function RecruiterDashboard() {
       setSelectedApplicants(prevApps => prevApps.map(app => 
         app.application_id === applicationId ? { ...app, queries: res.data.queries } : app
       ))
-    } catch (err) {
+    } catch {
       alert('Failed to send reply')
     }
   }
@@ -193,7 +204,7 @@ export default function RecruiterDashboard() {
       link.click()
       link.parentNode.removeChild(link)
       window.URL.revokeObjectURL(url)
-    } catch (err) {
+    } catch {
       alert('Failed to download resume. Please try again.')
     }
   }
